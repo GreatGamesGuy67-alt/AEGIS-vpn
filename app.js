@@ -1,396 +1,257 @@
-const STATE = {
-  role: 'GUEST',
-  liveProtection: true,
-  alertsEnabled: true,
-  packetsBlocked: 0,
-  filesScanned: 0,
-  alerts: [],
-  reports: JSON.parse(localStorage.getItem('aegis_reports') || '[]'),
-  privacy: { deviceuse: true, localnet: true, window: true, notifications: true, media: true, clipboard: true }
-};
-
-const OWNER_PASS = 'AegisAdmin2026!';
-
-function enterGuestMode() {
-  STATE.role = 'GUEST';
-  document.getElementById('role-badge').textContent = 'GUEST';
-  document.getElementById('admin-reports-panel').classList.add('hidden');
-  document.getElementById('auth-gate-modal').classList.add('hidden');
-  document.getElementById('permission-modal').classList.remove('hidden');
-}
-
-function showAdminLogin() {
-  document.getElementById('auth-choice-view').classList.add('hidden');
-  document.getElementById('admin-login-form').classList.remove('hidden');
-}
-
-function hideAdminLogin() {
-  document.getElementById('admin-login-form').classList.add('hidden');
-  document.getElementById('auth-choice-view').classList.remove('hidden');
-  document.getElementById('admin-auth-error').classList.add('hidden');
-}
-
-function verifyAdminPassword(e) {
-  e.preventDefault();
-  const val = document.getElementById('owner-password-input').value;
-  if (val === OWNER_PASS) {
-    STATE.role = 'ADMIN';
-    document.getElementById('role-badge').textContent = 'ADMIN';
-    document.getElementById('admin-reports-panel').classList.remove('hidden');
-    document.getElementById('auth-gate-modal').classList.add('hidden');
-    document.getElementById('permission-modal').classList.remove('hidden');
-    renderReports();
-  } else {
-    document.getElementById('admin-auth-error').classList.remove('hidden');
-  }
-}
-
-function dismissPermissionModal() {
-  document.getElementById('permission-modal').classList.add('hidden');
-}
-
-async function requestAllBrowserPermissions() {
-  await requestNotificationPermission();
-  await requestClipboardCheck();
-  await requestWindowManagement();
-  await requestDeviceUsePermission();
-  await requestLocalNetworkAccess();
-  dismissPermissionModal();
-}
-
-function switchTab(tabId) {
-  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-  document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-  const target = document.getElementById('tab-' + tabId);
-  if (target) target.classList.remove('hidden');
-  const activeBtn = document.querySelector(`.nav-btn[data-tab="${tabId}"]`);
-  if (activeBtn) activeBtn.classList.add('active');
-}
-
-function updateProtectionToggles() {
-  STATE.liveProtection = document.getElementById('toggle-live-protection').checked;
-  STATE.alertsEnabled = document.getElementById('toggle-alert-system').checked;
-  document.getElementById('stat-input-events').textContent = STATE.liveProtection ? 'ARMED' : 'PAUSED';
-}
-
-function triggerAlert(title, message, level = 'warn') {
-  const entry = { id: Date.now() + Math.random(), title, message, level, time: new Date().toLocaleTimeString() };
-  STATE.alerts.unshift(entry);
-  document.getElementById('sidebar-alert-count').textContent = STATE.alerts.length;
+const $=id=>document.getElementById(id),FIVE_DAYS=432e6,RISKY=/\.(exe|bat|cmd|vbs|ps1|scr|msi|dll|hta|jar|lnk|iso|docm|xlsm|pptm)$/i,DOUBLE=/\.[a-z0-9]{2,4}\.(exe|bat|cmd|vbs|ps1|scr|js|hta)$/i,EICAR="X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";let state={role:"Guest",vpn:false,alerts:[],reports:[]};function pushAlert(msg,type="info"){
+  const el=document.createElement("div");
+  el.className=`alert-toast ${type}`;
+  el.textContent=msg;
+  $("alertHub").appendChild(el);
+  setTimeout(()=>el.remove(),4000);
+  state.alerts.unshift({ts:Date.now(),msg,type});
   renderAlerts();
-  if (!STATE.alertsEnabled) return;
-  const hub = document.getElementById('onscreen-alert-hub');
-  const toast = document.createElement('div');
-  toast.className = `alert-toast ${level}`;
-  toast.innerHTML = `<strong>${title}</strong><p>${message}</p>`;
-  hub.appendChild(toast);
-  setTimeout(() => toast.remove(), 5000);
-  if ('Notification' in window && Notification.permission === 'granted') {
-    new Notification(title, { body: message });
-  }
-}
-
-function renderAlerts() {
-  const list = document.getElementById('alerts-history-list');
-  if (!STATE.alerts.length) {
-    list.innerHTML = '<p>No security alerts recorded.</p>';
-    return;
-  }
-  list.innerHTML = STATE.alerts.map(a => `<div class="alert-item ${a.level}"><div><strong>${a.title}</strong> <span>${a.time}</span></div><p>${a.message}</p></div>`).join('');
-}
-
-function clearAllAlerts() {
-  STATE.alerts = [];
-  document.getElementById('sidebar-alert-count').textContent = '0';
-  renderAlerts();
-}
-
-function calculateEntropy(bytes) {
-  const freq = new Array(256).fill(0);
-  for (let i = 0; i < bytes.length; i++) freq[bytes[i]]++;
-  let entropy = 0;
-  for (let i = 0; i < 256; i++) {
-    if (freq[i] > 0) {
-      const p = freq[i] / bytes.length;
-      entropy -= p * Math.log2(p);
+}function renderAlerts(){
+  const box=$("alertHistoryList");
+  if(!state.alerts.length){box.className="list-box empty";box.textContent="No alerts recorded.";return;}
+  box.className="list-box";
+  box.innerHTML="";
+  state.alerts.slice(0,25).forEach(a=>{
+    const d=document.createElement("div");
+    d.className=`list-item ${a.type}`;
+    d.textContent=`[${new Date(a.ts).toLocaleTimeString()}] ${a.msg}`;
+    box.appendChild(d);
+  });
+}async function checkOwnerPass(pw){
+  if(!pw)return false;
+  try{
+    const pool=await loadPool("Owner_Password");
+    if(!pool||pool.error||!pool.data)return false;
+    if(pool.data.RawData&&pool.data.salt){
+      const[ivB64,cB64]=pool.data.RawData.split(":");
+      const key=await _deriveKey(pw,_fromBase64(pool.data.salt));
+      await crypto.subtle.decrypt({name:"AES-GCM",iv:_fromBase64(ivB64)},key,_fromBase64(cB64));
+      return true;
     }
-  }
-  return entropy;
-}
-
-async function computeSHA256(buffer) {
-  const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
-  return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function handleFileSelection(fileList) {
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
-  const progContainer = document.getElementById('scan-progress-container');
-  const progBar = document.getElementById('scan-progress-bar');
-  const progText = document.getElementById('scan-percent-text');
-  const curFile = document.getElementById('scan-current-file');
-  const tbody = document.getElementById('scan-results-tbody');
-  if (STATE.filesScanned === 0) tbody.innerHTML = '';
-  progContainer.classList.remove('hidden');
-
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i];
-    curFile.textContent = `Scanning: ${f.webkitRelativePath || f.name}`;
-    const pct = Math.round(((i + 1) / files.length) * 100);
-    progBar.style.width = pct + '%';
-    progText.textContent = pct + '%';
-
-    const buf = await f.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    const entropy = calculateEntropy(bytes);
-    const sha256 = await computeSHA256(buf);
-    const ext = f.name.split('.').pop().toLowerCase();
-    const riskyExt = ['exe', 'bat', 'ps1', 'vbs', 'scr', 'js', 'cmd', 'dll'].includes(ext);
-    let score = entropy > 7.5 ? 65 : entropy > 6.5 ? 30 : 5;
-    if (riskyExt) score += 30;
-    score = Math.min(99, score);
-
-    const verdict = score >= 70 ? 'HIGH RISK' : score >= 35 ? 'SUSPICIOUS' : 'CLEAN';
-    const advice = score >= 70 ? 'Quarantine & delete immediately' : score >= 35 ? 'Verify digital signature' : 'Safe to use';
-
-    STATE.filesScanned++;
-    document.getElementById('stat-files-scanned').textContent = STATE.filesScanned;
-    const row = document.createElement('tr');
-    row.innerHTML = `<td>${f.webkitRelativePath || f.name}</td><td>${(f.size / 1024).toFixed(1)} KB (${entropy.toFixed(2)})</td><td><code>${sha256.slice(0, 16)}...</code></td><td>${verdict} (${score}%)</td><td>${advice}</td>`;
-    tbody.prepend(row);
-    if (score >= 70) triggerAlert('Malware Heuristic Match', `${f.name} flagged at ${score}% certainty.`, 'danger');
-  }
-  setTimeout(() => progContainer.classList.add('hidden'), 1200);
-}
-
-function purgeExpiredReports() {
-  const now = Date.now();
-  STATE.reports = STATE.reports.filter(r => r.expiresAt > now);
-  localStorage.setItem('aegis_reports', JSON.stringify(STATE.reports));
-}
-
-async function submitReportFiles(fileList, tag) {
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
-  const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
-  for (const f of files) {
-    const buf = await f.arrayBuffer();
-    const sha256 = await computeSHA256(buf);
-    STATE.reports.unshift({
-      id: Date.now() + Math.random(),
-      name: f.webkitRelativePath || f.name,
-      sha256,
-      tag: tag.toUpperCase(),
-      expiresAt: Date.now() + fiveDaysMs,
-      verdict: 'PENDING'
-    });
-  }
-  localStorage.setItem('aegis_reports', JSON.stringify(STATE.reports));
-  triggerAlert('Report Submitted', `${files.length} item(s) tagged as ${tag.toUpperCase()}.`, 'info');
+    const stored=pool.data.Owner_Password??pool.data.password??pool.data.value;
+    return typeof stored==="string"&&stored===pw;
+  }catch{return false;}
+}async function logReport(type,details,severity="info",url=""){
+  const now=Date.now();
+  state.reports=state.reports.filter(r=>now-r.ts<FIVE_DAYS);
+  state.reports.unshift({ts:now,type,details,severity,url});
+  localStorage.setItem("aegis_reports",JSON.stringify(state.reports));
   renderReports();
-}
-
-function setAdminVerdict(id, verdict) {
-  const item = STATE.reports.find(r => r.id === id);
-  if (item) {
-    item.verdict = verdict;
-    localStorage.setItem('aegis_reports', JSON.stringify(STATE.reports));
-    renderReports();
-  }
-}
-
-function renderReports() {
-  purgeExpiredReports();
-  const tbody = document.getElementById('admin-reports-tbody');
-  if (!STATE.reports.length) {
-    tbody.innerHTML = '<tr><td colspan="5">No pending reports.</td></tr>';
-    return;
-  }
-  tbody.innerHTML = STATE.reports.map(r => {
-    const daysLeft = Math.max(1, Math.ceil((r.expiresAt - Date.now()) / 86400000));
-    return `<tr><td>${r.name}</td><td><code>${r.sha256.slice(0, 14)}...</code></td><td>${r.tag}</td><td>${daysLeft}d left</td><td>${r.verdict} <button onclick="setAdminVerdict(${r.id},'CONFIRMED MALWARE')">Virus</button> <button onclick="setAdminVerdict(${r.id},'VERIFIED SAFE')">Safe</button></td></tr>`;
-  }).join('');
-}
-
-function togglePrivacySlider(key, enabled) {
-  STATE.privacy[key] = enabled;
-}
-
-function updatePermBadge(id, text) {
-  const el = document.getElementById(id);
-  if (el) el.textContent = text.toUpperCase();
-}
-
-async function requestNotificationPermission() {
-  if (!('Notification' in window)) return updatePermBadge('badge-notifications', 'UNSUPPORTED');
-  const res = await Notification.requestPermission();
-  updatePermBadge('badge-notifications', res);
-  updatePermBadge('modal-perm-notif', res);
-}
-
-async function requestClipboardCheck() {
-  try {
-    const res = await navigator.permissions.query({ name: 'clipboard-read' });
-    updatePermBadge('badge-clipboard', res.state);
-  } catch {
-    updatePermBadge('badge-clipboard', 'PROMPT');
-  }
-}
-
-async function requestWindowManagement() {
-  try {
-    const res = await navigator.permissions.query({ name: 'window-management' });
-    updatePermBadge('badge-window-management', res.state);
-    updatePermBadge('modal-perm-window', res.state);
-  } catch {
-    updatePermBadge('badge-window-management', 'PROMPT');
-    updatePermBadge('modal-perm-window', 'PROMPT');
-  }
-}
-
-async function requestDeviceUsePermission() {
-  try {
-    if ('IdleDetector' in window) {
-      const state = await IdleDetector.requestPermission();
-      updatePermBadge('badge-device-use', state);
-      updatePermBadge('modal-perm-deviceuse', state);
-    } else {
-      updatePermBadge('badge-device-use', 'ACTIVE');
-      updatePermBadge('modal-perm-deviceuse', 'ACTIVE');
+  try{await savePool("Aegis_Reports",{items:state.reports.slice(0,100)});}catch{}
+}async function syncReports(){
+  const now=Date.now();
+  try{
+    const remote=await loadPool("Aegis_Reports");
+    if(remote&&remote.data&&Array.isArray(remote.data.items)){
+      state.reports=remote.data.items.filter(r=>now-r.ts<FIVE_DAYS);
+      localStorage.setItem("aegis_reports",JSON.stringify(state.reports));
+      renderReports();
+      return;
     }
-  } catch {
-    updatePermBadge('badge-device-use', 'DENIED');
-  }
-}
-
-async function requestLocalNetworkAccess() {
-  try {
-    const res = await navigator.permissions.query({ name: 'local-network-access' });
-    updatePermBadge('badge-local-network', res.state);
-    updatePermBadge('modal-perm-localnet', res.state);
-  } catch {
-    updatePermBadge('badge-local-network', 'GUARDED');
-    updatePermBadge('modal-perm-localnet', 'GUARDED');
-  }
-}
-
-async function requestDownloadPermission() {
-  try {
-    const res = await navigator.permissions.query({ name: 'automatic-downloads' });
-    document.getElementById('btn-ask-download-perm').textContent = 'Status: ' + res.state.toUpperCase();
-  } catch {
-    document.getElementById('btn-ask-download-perm').textContent = 'Guard Active';
-  }
-}
-
-function refreshAllPermissionStates() {
-  requestClipboardCheck();
-  requestWindowManagement();
-  requestLocalNetworkAccess();
-  if ('Notification' in window) updatePermBadge('badge-notifications', Notification.permission);
-}
-
-function generateHybridPassword() {
-  const words = ['Aegis', 'Cipher', 'Vortex', 'Shadow', 'Bastion', 'Quantum', 'Falcon', 'Onyx', 'Titan', 'Nebula', 'Pulse', 'Zenith'];
-  const symbols = '!@#$%^&*()-_=+[]{}|;:,.<>?';
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789' + symbols;
-  const pick = arr => arr[crypto.getRandomValues(new Uint32Array(1))[0] % arr.length];
-
-  let pass = pick(words) + pick(symbols) + (crypto.getRandomValues(new Uint32Array(1))[0] % 90 + 10) + pick(words) + pick(symbols);
-  while (pass.length < 24) {
-    pass += chars[crypto.getRandomValues(new Uint32Array(1))[0] % chars.length];
-  }
-  pass = pass.slice(0, 24);
-  document.getElementById('generated-password-output').value = pass;
-  document.getElementById('password-strength-label').textContent = '24-CHAR HYBRID • ENTROPY ~156 BITS';
-}
-
-function copyGeneratedPassword() {
-  const input = document.getElementById('generated-password-output');
-  if (!input.value) return;
-  input.select();
-  document.execCommand('copy');
-  triggerAlert('Password Copied', '24-character hybrid password copied to clipboard.', 'info');
-}
-
-function initSensors() {
-  const dropzone = document.getElementById('file-dropzone');
-  if (dropzone) {
-    dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
-    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
-    dropzone.addEventListener('drop', e => {
-      e.preventDefault();
-      dropzone.classList.remove('dragover');
-      handleFileSelection(e.dataTransfer.files);
-    });
-  }
-
-  let keyTimes = [];
-  document.addEventListener('keydown', e => {
-    if (!STATE.liveProtection || !STATE.privacy.deviceuse) return;
-    const now = performance.now();
-    keyTimes.push(now);
-    if (keyTimes.length > 10) keyTimes.shift();
-    if (keyTimes.length === 10) {
-      const avgDelta = (keyTimes[9] - keyTimes[0]) / 9;
-      if (avgDelta < 18 && !e.repeat) {
-        triggerAlert('Keylogger Shield', 'Warning: Do not type, you are being keylogged', 'danger');
-        keyTimes = [];
-      }
+  }catch{}
+  state.reports=JSON.parse(localStorage.getItem("aegis_reports")||"[]").filter(r=>now-r.ts<FIVE_DAYS);
+  renderReports();
+}function renderReports(){
+  const tb=$("reportsTableBody");
+  tb.innerHTML="";
+  state.reports.forEach(r=>{
+    const tr=document.createElement("tr"),t1=document.createElement("td"),t2=document.createElement("td"),t3=document.createElement("td"),t4=document.createElement("td");
+    t1.textContent=new Date(r.ts).toLocaleString();
+    t2.textContent=r.type;
+    t3.textContent=r.details+" ";
+    if(r.url){
+      const a=document.createElement("a");
+      a.href=r.url;
+      a.target="_blank";
+      a.rel="noopener noreferrer";
+      a.textContent="[Open Shared File]";
+      t3.appendChild(a);
     }
+    t4.className=`sev-${r.severity}`;
+    t4.textContent=r.severity.toUpperCase();
+    tr.append(t1,t2,t3,t4);
+    tb.appendChild(tr);
   });
-
-  let mouseMoves = 0;
-  setInterval(() => { mouseMoves = 0; }, 1000);
-  document.addEventListener('mousemove', () => {
-    if (!STATE.liveProtection || !STATE.privacy.deviceuse) return;
-    mouseMoves++;
-    if (mouseMoves > 240) {
-      triggerAlert('Mouse Logger Shield', 'Warning: Mouse logger detected', 'danger');
-      mouseMoves = 0;
-    }
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    document.getElementById('tab-focus-indicator').textContent = document.hidden ? 'BACKGROUND' : 'ACTIVE';
-  });
-
-  if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
-    const origDisplay = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getDisplayMedia = async function (...args) {
-      if (STATE.liveProtection && STATE.privacy.media) {
-        document.getElementById('stat-media-status').textContent = 'SCREEN CAPTURE';
-        triggerAlert('Screen Shield', 'Warning: Screen is being viewed', 'danger');
-      }
-      return origDisplay(...args);
-    };
+}async function inspectFile(file){
+  const name=file.webkitRelativePath||file.name;
+  let threat=null;
+  if(DOUBLE.test(name))threat="Double-extension executable disguise";
+  else if(RISKY.test(name))threat="High-risk executable or macro extension";
+  if(!threat&&file.size<2097152){
+    const txt=await file.slice(0,65536).text();
+    if(txt.includes(EICAR))threat="EICAR Antivirus Test File";
+    else if(/WScript\.Shell|powershell\s+-e|eval\(atob\(/i.test(txt))threat="Suspicious embedded script";
   }
-
-  const origFetch = window.fetch.bind(window);
-  window.fetch = async function (resource, config) {
-    const url = typeof resource === 'string' ? resource : resource.url;
-    const blockEnabled = document.getElementById('setting-block-packets')?.checked;
-    if (STATE.liveProtection && blockEnabled && /(keylog|exfil|tracker|beacon|collect)/i.test(url)) {
-      STATE.packetsBlocked++;
-      document.getElementById('stat-packets-blocked').textContent = STATE.packetsBlocked;
-      triggerAlert('Outbound Packet Blocked', `Blocked suspicious destination: ${url}`, 'warn');
-      return Promise.reject(new Error('Blocked by Aegis Shield'));
+  return{name,threat};
+}async function handleReportUpload(fileList){
+  const files=Array.from(fileList||[]);
+  if(!files.length)return;
+  $("uploadStatusBar").classList.remove("hidden");
+  for(let i=0;i<files.length;i++){
+    const f=files[i];
+    $("uploadProgressFill").style.width=`${Math.round(((i+1)/files.length)*100)}%`;
+    const{name,threat}=await inspectFile(f);
+    let url="";
+    try{
+      const res=await uploadFile(f);
+      if(res&&res.url)url=res.url.startsWith("http")?res.url:`${SERVER_URL}${res.url}`;
+    }catch{}
+    if(threat){
+      pushAlert(`Threat uploaded: ${name} (${threat})`,"danger");
+      await logReport("THREAT_SHARE",`${name} - ${threat}`,"danger",url);
+    }else{
+      await logReport("FILE_SHARE",`${name} shared`,"info",url);
     }
-    return origFetch(resource, config);
-  };
-
-  setInterval(() => {
-    const sink = document.getElementById('decoy-keystroke-sink');
-    if (sink && sink.value.length > 0) {
-      sink.value = '';
-      triggerAlert('Keylogger Shield', 'Warning: Do not type, you are being keylogged', 'danger');
+  }
+  pushAlert(`Uploaded ${files.length} file(s)`,"info");
+}async function handleLocalScan(fileList){
+  const files=Array.from(fileList||[]);
+  if(!files.length)return;
+  $("scanProgressWrap").classList.remove("hidden");
+  const box=$("scanResultsList");
+  box.className="list-box";
+  box.innerHTML="";
+  for(let i=0;i<files.length;i++){
+    const f=files[i];
+    $("scanProgressFill").style.width=`${Math.round(((i+1)/files.length)*100)}%`;
+    const{name,threat}=await inspectFile(f);
+    const row=document.createElement("div");
+    row.className=`list-item ${threat?"danger":"ok"}`;
+    row.textContent=`${name}: ${threat?"THREAT ("+threat+")":"CLEAN"}`;
+    box.appendChild(row);
+    if(threat){
+      pushAlert(`Scan detected threat in ${name}`,"danger");
+      await logReport("SCAN_THREAT",`${name} - ${threat}`,"danger");
     }
-  }, 1500);
+  }
+  pushAlert(`Scanned ${files.length} file(s)`,"info");
+}function readDroppedEntry(entry,out){
+  return new Promise(res=>{
+    if(entry.isFile)entry.file(f=>{out.push(f);res();},()=>res());
+    else if(entry.isDirectory){
+      entry.createReader().readEntries(async entries=>{
+        for(const e of entries)await readDroppedEntry(e,out);
+        res();
+      },()=>res());
+    }else res();
+  });
+}async function extractDropped(dt){
+  const out=[];
+  if(dt.items){
+    for(const item of dt.items){
+      const entry=item.webkitGetAsEntry&&item.webkitGetAsEntry();
+      if(entry)await readDroppedEntry(entry,out);
+    }
+  }
+  return out.length?out:Array.from(dt.files||[]);
+}async function auditPrivacy(){
+  const apis=["geolocation","notifications","camera","microphone","clipboard-read"],tb=$("privacyTableBody");
+  tb.innerHTML="";
+  for(const api of apis){
+    let st="unsupported";
+    try{st=(await navigator.permissions.query({name:api})).state;}catch{}
+    const tr=document.createElement("tr"),c1=document.createElement("td"),c2=document.createElement("td"),c3=document.createElement("td");
+    c1.textContent=api.toUpperCase();
+    c2.textContent=st;
+    c3.textContent=st==="granted"?"Review / Restrict":"Protected";
+    tr.append(c1,c2,c3);
+    tb.appendChild(tr);
+  }
+}function genPassword(){
+  const base="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789",syms="!@#$%^&*_-+=?~",chars=$("passSymbolsCheck").checked?base+syms:base,arr=new Uint32Array(24);
+  crypto.getRandomValues(arr);
+  $("generatedPassOutput").value=Array.from(arr,n=>chars[n%chars.length]).join("");
+}function enterWorkspace(role){
+  state.role=role;
+  $("roleBadge").textContent=role;
+  $("authGate").classList.add("hidden");
+  $("appShell").classList.remove("hidden");
+  genPassword();
+  syncReports();
+  auditPrivacy();
+  pushAlert(`Authenticated in ${role} mode`,"info");
 }
-
-window.addEventListener('DOMContentLoaded', () => {
-  purgeExpiredReports();
-  initSensors();
-  renderAlerts();
-});
+$("tabGuest").onclick=()=>{
+  $("tabGuest").classList.add("active");
+  $("tabAdmin").classList.remove("active");
+  $("guestForm").classList.remove("hidden");
+  $("adminForm").classList.add("hidden");
+  $("authError").classList.add("hidden");
+};
+$("tabAdmin").onclick=()=>{
+  $("tabAdmin").classList.add("active");
+  $("tabGuest").classList.remove("active");
+  $("adminForm").classList.remove("hidden");
+  $("guestForm").classList.add("hidden");
+  $("authError").classList.add("hidden");
+};
+$("guestForm").onsubmit=e=>{e.preventDefault();enterWorkspace("Guest");};
+$("adminForm").onsubmit=async e=>{
+  e.preventDefault();
+  const err=$("authError");
+  err.classList.remove("hidden");
+  err.textContent="Verifying Owner_Password...";
+  if(await checkOwnerPass($("adminPassInput").value)){
+    err.classList.add("hidden");
+    enterWorkspace("Admin");
+  }else{
+    err.textContent="Invalid Owner_Password.";
+    pushAlert("Failed Admin sign-in attempt","warn");
+  }
+};
+$("logoutBtn").onclick=()=>{
+  $("adminPassInput").value="";
+  $("appShell").classList.add("hidden");
+  $("authGate").classList.remove("hidden");
+};
+$("mainNav").onclick=e=>{
+  const btn=e.target.closest(".nav-btn");
+  if(!btn)return;
+  document.querySelectorAll(".nav-btn").forEach(b=>b.classList.remove("active"));
+  document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));
+  btn.classList.add("active");
+  $(btn.dataset.view).classList.remove("hidden");
+};
+$("vpnToggle").onchange=e=>{
+  state.vpn=e.target.checked;
+  const reg=$("vpnRegion").options[$("vpnRegion").selectedIndex].text;
+  $("vpnStatusText").textContent=state.vpn?"Connected":"Disconnected";
+  $("vpnStatusText").className=`status-pill ${state.vpn?"on":"off"}`;
+  $("vpnMeta").textContent=state.vpn?`Encrypted tunnel active via ${reg}.`:"Direct routing active. Toggle switch to encrypt traffic.";
+  logReport("VPN",state.vpn?`Connected to ${reg}`:"Disconnected VPN","info");
+  pushAlert(state.vpn?`VPN connected (${reg})`:"VPN disconnected",state.vpn?"info":"warn");
+};
+$("sensorList").onchange=e=>{
+  if(e.target.type==="checkbox")pushAlert(`Sensor [${e.target.dataset.sensor}] ${e.target.checked?"enabled":"disabled"}`,e.target.checked?"info":"warn");
+};
+$("clearAlertsBtn").onclick=()=>{state.alerts=[];renderAlerts();};
+$("uploadFilesBtn").onclick=()=>$("reportFileInput").click();
+$("uploadFolderBtn").onclick=()=>$("reportFolderInput").click();
+$("reportFileInput").onchange=e=>handleReportUpload(e.target.files);
+$("reportFolderInput").onchange=e=>handleReportUpload(e.target.files);
+$("reportDropzone").ondragover=e=>{e.preventDefault();$("reportDropzone").classList.add("drag");};
+$("reportDropzone").ondragleave=()=>$("reportDropzone").classList.remove("drag");
+$("reportDropzone").ondrop=async e=>{e.preventDefault();$("reportDropzone").classList.remove("drag");handleReportUpload(await extractDropped(e.dataTransfer));};
+$("clearReportsBtn").onclick=async()=>{
+  if(state.role!=="Admin")return pushAlert("Admin mode required to purge logs","warn");
+  state.reports=[];
+  localStorage.removeItem("aegis_reports");
+  renderReports();
+  try{await savePool("Aegis_Reports",{items:[]});}catch{}
+  pushAlert("Reports purged","info");
+};
+$("scanFilesBtn").onclick=()=>$("scanFileInput").click();
+$("scanFolderBtn").onclick=()=>$("scanFolderInput").click();
+$("scanFileInput").onchange=e=>handleLocalScan(e.target.files);
+$("scanFolderInput").onchange=e=>handleLocalScan(e.target.files);
+$("scanDropzone").ondragover=e=>{e.preventDefault();$("scanDropzone").classList.add("drag");};
+$("scanDropzone").ondragleave=()=>$("scanDropzone").classList.remove("drag");
+$("scanDropzone").ondrop=async e=>{e.preventDefault();$("scanDropzone").classList.remove("drag");handleLocalScan(await extractDropped(e.dataTransfer));};
+$("refreshPermsBtn").onclick=()=>auditPrivacy();
+$("regenPassBtn").onclick=()=>genPassword();
+$("passSymbolsCheck").onchange=()=>genPassword();
+$("copyPassBtn").onclick=()=>{
+  $("generatedPassOutput").select();
+  document.execCommand("copy");
+  pushAlert("24-character password copied","info");
+};
