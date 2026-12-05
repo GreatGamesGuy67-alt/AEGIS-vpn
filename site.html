@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="theme-color" content="#090d16">
+<title>Aegis Security Shield</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="decoy-sandbox-layer" aria-hidden="true"><input type="text" id="decoy-keystroke-sink" tabindex="-1" autocomplete="off"><div id="decoy-grabber-node" draggable="true"></div></div>
+<div id="auth-gate-modal" class="modal-overlay">
+<div class="modal-box">
+<h2>Aegis Security Shield</h2>
+<div id="auth-choice-view" class="btn-group">
+<button id="btn-guest-mode" onclick="enterGuestMode()">Continue as Guest</button>
+<button id="btn-admin-mode" onclick="showAdminLogin()">Continue as Admin</button>
+</div>
+<form id="admin-login-form" class="hidden" onsubmit="verifyAdminPassword(event)">
+<input type="password" id="owner-password-input" placeholder="Enter Owner Password" required>
+<div id="admin-auth-error" class="error-text hidden">Invalid Owner Password</div>
+<div class="btn-group">
+<button type="submit">Sign In</button>
+<button type="button" onclick="hideAdminLogin()">Back</button>
+</div>
+</form>
+</div>
+</div>
+<div id="permission-modal" class="modal-overlay hidden">
+<div class="modal-box">
+<h3>Security Permissions</h3>
+<div class="perm-list">
+<div class="perm-row"><span>Your Device Use</span><span id="modal-perm-deviceuse">ASK</span></div>
+<div class="perm-row"><span>Local Network</span><span id="modal-perm-localnet">ASK</span></div>
+<div class="perm-row"><span>Window Management</span><span id="modal-perm-window">ASK</span></div>
+<div class="perm-row"><span>Notifications</span><span id="modal-perm-notif">ASK</span></div>
+</div>
+<div class="btn-group">
+<button onclick="requestAllBrowserPermissions()">Allow Permissions</button>
+<button onclick="dismissPermissionModal()">Continue</button>
+</div>
+</div>
+</div>
+<div id="onscreen-alert-hub"></div>
+<aside class="sidebar">
+<div class="brand">
+<h1>AEGIS SHIELD</h1>
+<span id="role-badge">GUEST</span>
+</div>
+<nav id="sidebar-nav">
+<button onclick="switchTab('home')" data-tab="home" class="nav-btn active">Home</button>
+<button onclick="switchTab('realtime')" data-tab="realtime" class="nav-btn">RealTime Protection</button>
+<button onclick="switchTab('filescan')" data-tab="filescan" class="nav-btn">File Scan</button>
+<button onclick="switchTab('reports')" data-tab="reports" class="nav-btn">Reports Center</button>
+<button onclick="switchTab('alerts')" data-tab="alerts" class="nav-btn">Alerts Dashboard <span id="sidebar-alert-count">0</span></button>
+<button onclick="switchTab('privacy')" data-tab="privacy" class="nav-btn">Privacy Center</button>
+<button onclick="switchTab('passgen')" data-tab="passgen" class="nav-btn">Password Generator</button>
+<button onclick="switchTab('vpn')" data-tab="vpn" class="nav-btn">VPN <span>WIP</span></button>
+<button onclick="switchTab('settings')" data-tab="settings" class="nav-btn">Settings</button>
+</nav>
+<div class="sidebar-footer">
+<div>Status: <span id="tab-focus-indicator">ACTIVE</span></div>
+<div>Device: <span id="device-idle-indicator">UNLOCKED</span></div>
+</div>
+</aside>
+<main class="workspace">
+<header class="top-bar">
+<div><h2>System & Network Shield</h2></div>
+<div class="master-toggles">
+<label>Live-Time Protection <input type="checkbox" id="toggle-live-protection" checked onchange="updateProtectionToggles()"></label>
+<label>Alerts <input type="checkbox" id="toggle-alert-system" checked onchange="updateProtectionToggles()"></label>
+</div>
+</header>
+<section id="tab-home" class="tab-content">
+<div class="stats-grid">
+<div class="stat-card"><span>Packets Blocked</span><strong id="stat-packets-blocked">0</strong></div>
+<div class="stat-card"><span>Input Shields</span><strong id="stat-input-events">ARMED</strong></div>
+<div class="stat-card"><span>Screen & Camera</span><strong id="stat-media-status">CLEAR</strong></div>
+<div class="stat-card"><span>Files Scanned</span><strong id="stat-files-scanned">0</strong></div>
+</div>
+</section>
+<section id="tab-realtime" class="tab-content hidden">
+<div class="card-grid">
+<div class="card"><h3>Keylogger Shield</h3><p>Warning: Do not type, you are being keylogged</p></div>
+<div class="card"><h3>Mouse Logger Shield</h3><p>Warning: Mouse logger detected</p></div>
+<div class="card"><h3>Screen & Camera Shield</h3><p>Warning: Screen is being viewed</p></div>
+</div>
+<textarea id="sensor-test-area" rows="3" placeholder="Protected workspace..."></textarea>
+</section>
+<section id="tab-filescan" class="tab-content hidden">
+<div id="file-dropzone" class="dropzone">
+<h4>Drop Files or Folders</h4>
+<div class="btn-group">
+<label class="file-btn">Select File(s)<input type="file" id="single-file-input" multiple hidden onchange="handleFileSelection(this.files)"></label>
+<label class="file-btn">Select Folder<input type="file" id="folder-input" webkitdirectory directory multiple hidden onchange="handleFileSelection(this.files)"></label>
+</div>
+</div>
+<div id="scan-progress-container" class="hidden">
+<div class="progress-meta"><span id="scan-current-file">Scanning...</span><span id="scan-percent-text">0%</span></div>
+<div class="progress-track"><div id="scan-progress-bar"></div></div>
+</div>
+<table>
+<thead><tr><th>File / Path</th><th>Size & Entropy</th><th>SHA-256</th><th>Certainty</th><th>Suggested Steps</th></tr></thead>
+<tbody id="scan-results-tbody"><tr><td colspan="5">No files scanned yet.</td></tr></tbody>
+</table>
+</section>
+<section id="tab-reports" class="tab-content hidden">
+<div class="reports-header">
+<h3>Reports Center</h3>
+<div class="btn-group">
+<label class="file-btn danger">Share Virus File or Folder<input type="file" id="share-virus-input" webkitdirectory directory multiple hidden onchange="submitReportFiles(this.files,'virus')"></label>
+<label class="file-btn safe">Share Safe Files or Folder<input type="file" id="share-safe-input" webkitdirectory directory multiple hidden onchange="submitReportFiles(this.files,'safe')"></label>
+</div>
+</div>
+<div id="admin-reports-panel" class="hidden">
+<h4>Admin Report Hub (Auto-deletes after 5 days)</h4>
+<table>
+<thead><tr><th>File</th><th>SHA-256</th><th>User Tag</th><th>Expires</th><th>Admin Verdict</th></tr></thead>
+<tbody id="admin-reports-tbody"><tr><td colspan="5">No pending reports.</td></tr></tbody>
+</table>
+</div>
+</section>
+<section id="tab-alerts" class="tab-content hidden">
+<div class="section-header"><h3>Alerts Dashboard</h3><button onclick="clearAllAlerts()">Clear Alerts</button></div>
+<div id="alerts-history-list"></div>
+</section>
+<section id="tab-privacy" class="tab-content hidden">
+<div class="section-header"><h3>Privacy Center</h3><button onclick="refreshAllPermissionStates()">Refresh Status</button></div>
+<div id="privacy-permissions-list">
+<div class="priv-row"><div><strong>Your Device Use</strong> <span id="badge-device-use">ASK</span></div><div><button onclick="requestDeviceUsePermission()">Ask Permission</button><input type="checkbox" id="priv-slider-deviceuse" checked onchange="togglePrivacySlider('deviceuse',this.checked)"></div></div>
+<div class="priv-row"><div><strong>Local Network</strong> <span id="badge-local-network">ASK</span></div><div><button onclick="requestLocalNetworkAccess()">Ask Permission</button><input type="checkbox" id="priv-slider-localnet" checked onchange="togglePrivacySlider('localnet',this.checked)"></div></div>
+<div class="priv-row"><div><strong>Window Management</strong> <span id="badge-window-management">ASK</span></div><div><button onclick="requestWindowManagement()">Ask Permission</button><input type="checkbox" id="priv-slider-window" checked onchange="togglePrivacySlider('window',this.checked)"></div></div>
+<div class="priv-row"><div><strong>Notifications</strong> <span id="badge-notifications">ASK</span></div><div><button onclick="requestNotificationPermission()">Ask Permission</button><input type="checkbox" id="priv-slider-notifications" checked onchange="togglePrivacySlider('notifications',this.checked)"></div></div>
+<div class="priv-row"><div><strong>Camera & Screen Share Guard</strong> <span id="badge-camera">ACTIVE</span></div><div><input type="checkbox" id="priv-slider-media" checked onchange="togglePrivacySlider('media',this.checked)"></div></div>
+<div class="priv-row"><div><strong>Clipboard</strong> <span id="badge-clipboard">ASK</span></div><div><button onclick="requestClipboardCheck()">Ask Permission</button><input type="checkbox" id="priv-slider-clipboard" checked onchange="togglePrivacySlider('clipboard',this.checked)"></div></div>
+</div>
+</section>
+<section id="tab-passgen" class="tab-content hidden">
+<h3>24-Character Password Generator</h3>
+<div class="passgen-box">
+<input type="text" id="generated-password-output" readonly placeholder="Click Generate">
+<span id="password-strength-label"></span>
+<div class="btn-group">
+<button onclick="generateHybridPassword()">Generate 24-Char Password</button>
+<button onclick="copyGeneratedPassword()">Copy</button>
+</div>
+</div>
+</section>
+<section id="tab-vpn" class="tab-content hidden">
+<h3>VPN (WIP)</h3>
+</section>
+<section id="tab-settings" class="tab-content hidden">
+<h3>Settings</h3>
+<div class="settings-list">
+<label>Block Suspicious Outbound Packets <input type="checkbox" id="setting-block-packets" checked></label>
+<label>Live Download Scanner <input type="checkbox" id="setting-download-guard" checked></label>
+<div class="priv-row"><span>Download Permission</span><button id="btn-ask-download-perm" onclick="requestDownloadPermission()">Ask Download Access</button></div>
+</div>
+</section>
+</main>
+<script src="API.js"></script>
+<script src="app.js"></script>
+<script>if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}</script>
+</body>
+</html>
