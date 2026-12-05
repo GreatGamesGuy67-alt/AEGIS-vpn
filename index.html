@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Fullscreen View</title>
+  <title>AEGIS VPN</title>
+  <link rel="manifest" href="manifest.json">
   <style>
     * {
       margin: 0;
@@ -27,5 +28,6 @@
 </head>
 <body>
   <iframe src="site.html" title="Site Content" allowfullscreen></iframe>
+  <script>if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}</script>
 </body>
 </html>
